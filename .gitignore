@@ -1,0 +1,12 @@
+.DS_Store
+*.xcuserstate
+xcuserdata/
+build/
+__pycache__/
+*.mobileprovision
+*.p12
+*.ipa
+*.app/
+**/__pycache__/
+*.pyc
+WorkspaceSettings.xcsettings
