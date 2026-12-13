@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>BuildLocationStyle</key>
+	<string>CustomLocation</string>
+	<key>CustomBuildIntermediatesPath</key>
+	<string>/Volumes/data/LightNovelLab/Build/Xcode/Intermediates</string>
+	<key>CustomBuildLocationType</key>
+	<string>Absolute</string>
+	<key>CustomBuildProductsPath</key>
+	<string>/Volumes/data/LightNovelLab/Build/Xcode/Products</string>
+	<key>DerivedDataCustomLocation</key>
+	<string>/Volumes/data/LightNovelLab/Cache/DerivedData</string>
+	<key>DerivedDataLocationStyle</key>
+	<string>CustomLocation</string>
+</dict>
+</plist>
