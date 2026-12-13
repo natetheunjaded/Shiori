@@ -255,16 +255,73 @@
 }
 @end
 
+#pragma mark - iOS 7 UIWebView Legacy TLS Protocol
+
+@interface SHLegacyWebTLSProtocol : NSURLProtocol <NSURLConnectionDataDelegate>
+@property (nonatomic,strong) NSURLConnection *conn;
+@end
+
+@implementation SHLegacyWebTLSProtocol
++ (BOOL)canInitWithRequest:(NSURLRequest *)request {
+    if ([NSURLProtocol propertyForKey:@"SHLegacyWebTLSHandled" inRequest:request]) return NO;
+    if (![request.URL.scheme.lowercaseString isEqualToString:@"https"]) return NO;
+    return [SHNetworkPolicy supportsLegacyRootForHost:request.URL.host];
+}
++ (NSURLRequest *)canonicalRequestForRequest:(NSURLRequest *)request { return request; }
+- (void)startLoading {
+    NSMutableURLRequest *req = [self.request mutableCopy];
+    [NSURLProtocol setProperty:@YES forKey:@"SHLegacyWebTLSHandled" inRequest:req];
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+    self.conn = [[NSURLConnection alloc] initWithRequest:req delegate:self startImmediately:YES];
+#pragma clang diagnostic pop
+}
+- (void)stopLoading { [self.conn cancel]; self.conn = nil; }
+- (void)connection:(NSURLConnection *)connection willSendRequestForAuthenticationChallenge:(NSURLAuthenticationChallenge *)challenge {
+    if ([challenge.protectionSpace.authenticationMethod isEqualToString:NSURLAuthenticationMethodServerTrust] && challenge.protectionSpace.serverTrust != NULL) {
+        [challenge.sender useCredential:[NSURLCredential credentialForTrust:challenge.protectionSpace.serverTrust] forAuthenticationChallenge:challenge];
+        return;
+    }
+    [challenge.sender performDefaultHandlingForAuthenticationChallenge:challenge];
+}
+- (void)connection:(NSURLConnection *)connection didReceiveResponse:(NSURLResponse *)response {
+    [self.client URLProtocol:self didReceiveResponse:response cacheStoragePolicy:NSURLCacheStorageNotAllowed];
+}
+- (void)connection:(NSURLConnection *)connection didReceiveData:(NSData *)data {
+    [self.client URLProtocol:self didLoadData:data];
+}
+- (void)connectionDidFinishLoading:(NSURLConnection *)connection {
+    [self.client URLProtocolDidFinishLoading:self];
+}
+- (void)connection:(NSURLConnection *)connection didFailWithError:(NSError *)error {
+    [self.client URLProtocol:self didFailWithError:error];
+}
+@end
+
 @interface SHWebController () <UIWebViewDelegate>
 @property (nonatomic,strong) NSURL *url;
 @property (nonatomic,strong) UIWebView *web;
+@property (nonatomic,assign) BOOL registeredLegacyTLS;
 @end
 @implementation SHWebController
 - (instancetype)initWithURL:(NSURL *)url title:(NSString *)title { if ((self=[super init])) { self.url=url; self.title=title; } return self; }
-- (void)viewDidLoad { [super viewDidLoad]; [[NSUserDefaults standardUserDefaults] registerDefaults:@{@"UserAgent":[SHNetworkPolicy userAgent]}]; self.web=[[UIWebView alloc] initWithFrame:self.view.bounds]; self.web.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight; self.web.delegate=self; self.web.scalesPageToFit=YES; [self.view addSubview:self.web]; self.navigationItem.rightBarButtonItems=@[[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemRefresh target:self action:@selector(reload)],[[UIBarButtonItem alloc] initWithTitle:@"确认登录" style:UIBarButtonItemStylePlain target:self action:@selector(confirm)]]; [self reload]; }
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    if (floor(NSFoundationVersionNumber) <= 1047.25) {
+        [NSURLProtocol registerClass:[SHLegacyWebTLSProtocol class]];
+        self.registeredLegacyTLS = YES;
+    }
+    [[NSUserDefaults standardUserDefaults] registerDefaults:@{@"UserAgent":[SHNetworkPolicy userAgent]}];
+    self.web=[[UIWebView alloc] initWithFrame:self.view.bounds]; self.web.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight; self.web.delegate=self; self.web.scalesPageToFit=YES; [self.view addSubview:self.web];
+    self.navigationItem.rightBarButtonItems=@[[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemRefresh target:self action:@selector(reload)],[[UIBarButtonItem alloc] initWithTitle:@"确认登录" style:UIBarButtonItemStylePlain target:self action:@selector(confirm)]];
+    [self reload];
+}
 - (void)confirm { [[SHClient shared] refreshAccount:^(NSError *error) { if (error) SHShowError(error); else { SHMessage(@"登录有效",[SHClient shared].username); [self.navigationController popViewControllerAnimated:YES]; } }]; }
 - (void)reload { [self.web loadRequest:[NSURLRequest requestWithURL:self.url]]; }
-- (void)dealloc { self.web.delegate=nil; [self.web stopLoading]; }
+- (void)dealloc {
+    self.web.delegate=nil; [self.web stopLoading];
+    if (self.registeredLegacyTLS) [NSURLProtocol unregisterClass:[SHLegacyWebTLSProtocol class]];
+}
 - (BOOL)webView:(UIWebView *)webView shouldStartLoadWithRequest:(NSURLRequest *)request navigationType:(UIWebViewNavigationType)navigationType { NSString *scheme=request.URL.scheme.lowercaseString; return [@[@"https",@"http",@"about"] containsObject:scheme]; }
 - (void)webView:(UIWebView *)webView didFailLoadWithError:(NSError *)error { if (error.code!=NSURLErrorCancelled) SHShowError(error); }
 @end

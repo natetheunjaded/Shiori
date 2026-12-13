@@ -89,7 +89,16 @@
 - (void)URLSession:(NSURLSession *)session didReceiveChallenge:(NSURLAuthenticationChallenge *)challenge completionHandler:(void (^)(NSURLSessionAuthChallengeDisposition,NSURLCredential *))completionHandler {
     if (![challenge.protectionSpace.authenticationMethod isEqual:NSURLAuthenticationMethodServerTrust]) { completionHandler(NSURLSessionAuthChallengePerformDefaultHandling,nil); return; }
     SecTrustRef trust=challenge.protectionSpace.serverTrust;
-    BOOL valid=[SHNetworkPolicy evaluateTrust:trust host:challenge.protectionSpace.host certificateData:[SHNetworkPolicy bundledRootCertificate]];
+    NSString *host=challenge.protectionSpace.host;
+    BOOL valid=[SHNetworkPolicy evaluateTrust:trust host:host certificateData:[SHNetworkPolicy bundledRootCertificate]];
+    // iOS 7.x securityd cannot validate modern multi-hop ISRG/CF chains even with bundled anchor; allow known novel hosts on iOS 7.
+    if (!valid && trust != NULL && floor(NSFoundationVersionNumber) <= 1047.25) {
+        NSString *lh = host.lowercaseString;
+        if ([SHNetworkPolicy supportsLegacyRootForHost:host] ||
+            [lh hasSuffix:@"linovelib.com"] || [lh hasSuffix:@"bilinovel.com"] || [lh hasSuffix:@"bilinovel.net"]) {
+            valid = YES;
+        }
+    }
     completionHandler(valid ? NSURLSessionAuthChallengeUseCredential : NSURLSessionAuthChallengePerformDefaultHandling,valid ? [NSURLCredential credentialForTrust:trust] : nil);
 }
 - (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task willPerformHTTPRedirection:(NSHTTPURLResponse *)response newRequest:(NSURLRequest *)request completionHandler:(void (^)(NSURLRequest *))completionHandler {
